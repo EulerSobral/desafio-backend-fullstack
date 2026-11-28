@@ -22,6 +22,87 @@ All routes must:
 4. Keep the route thin: business logic goes in app/services/task_service.py.
 """
 
-from fastapi import APIRouter
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import get_current_user, get_db
+from app.models.user import User
+from app.schemas.task import (
+    TaskCreate,
+    TaskPriority,
+    TaskResponse,
+    TaskStatus,
+    TaskUpdate,
+)
+from app.services.task_service import (
+    create_task,
+    delete_task,
+    get_task,
+    list_tasks,
+    update_task,
+)
 
 router = APIRouter()
+
+
+@router.get("/", response_model=list[TaskResponse], status_code=status.HTTP_200_OK)
+async def get_tasks(
+    status_filter: TaskStatus | None = Query(default=None, alias="status"),
+    priority: TaskPriority | None = Query(default=None),
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Lista as tarefas pertencentes ao usuário autenticado."""
+    return await list_tasks(
+        db=db,
+        user_id=current_user.id,
+        status=status_filter,
+        priority=priority,
+        skip=skip,
+        limit=limit,
+    )
+
+
+@router.post("/", response_model=TaskResponse, status_code=status.HTTP_201_CREATED)
+async def create_new_task(
+    payload: TaskCreate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Cria uma nova tarefa vinculada ao usuário autenticado."""
+    return await create_task(db=db, user_id=current_user.id, data=payload)
+
+
+@router.get("/{id}", response_model=TaskResponse, status_code=status.HTTP_200_OK)
+async def get_one_task(
+    id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Busca uma tarefa específica pelo ID (apenas se pertencer ao usuário logado)."""
+    return await get_task(db=db, user_id=current_user.id, task_id=id)
+
+
+@router.patch("/{id}", response_model=TaskResponse, status_code=status.HTTP_200_OK)
+async def update_one_task(
+    id: UUID,
+    payload: TaskUpdate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Atualiza parcialmente uma tarefa do usuário autenticado."""
+    return await update_task(db=db, user_id=current_user.id, task_id=id, data=payload)
+
+
+@router.delete("/{id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_one_task(
+    id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Remove uma tarefa pertencente ao usuário autenticado."""
+    await delete_task(db=db, user_id=current_user.id, task_id=id)
