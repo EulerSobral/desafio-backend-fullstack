@@ -1,35 +1,57 @@
 import { apiFetch } from './client'
-import type { Task, TaskAssistance, TaskCreate, TaskUpdate } from '../types'
+import type {
+  Task,
+  TaskAssistance,
+  TaskCreate,
+  TaskPriority,
+  TaskStatus,
+  TaskUpdate,
+} from '../types'
 
-// listTasks() is implemented as an example. TODO: implement the others.
-// Adjust the paths if your routes differ (e.g. trailing slash).
+export interface TaskFilters {
+  status?: TaskStatus
+  priority?: TaskPriority
+  skip?: number
+  limit?: number
+}
 
-export async function listTasks(): Promise<Task[]> {
-  // GET /v1/tasks
-  return apiFetch<Task[]>('/v1/tasks/')
+export async function listTasks(filters?: TaskFilters): Promise<Task[]> {
+  const params = new URLSearchParams()
+  if (filters?.status) params.set('status', filters.status)
+  if (filters?.priority) params.set('priority', filters.priority)
+  if (filters?.skip !== undefined) params.set('skip', String(filters.skip))
+  if (filters?.limit !== undefined) params.set('limit', String(filters.limit))
+
+  const query = params.toString()
+  return apiFetch<Task[]>(`/v1/tasks/${query ? `?${query}` : ''}`)
+}
+
+export async function getTask(id: string): Promise<Task> {
+  return apiFetch<Task>(`/v1/tasks/${id}`)
 }
 
 export async function createTask(data: TaskCreate): Promise<Task> {
-  // POST /v1/tasks
-  void data
-  throw new Error('createTask() not implemented yet')
+  return apiFetch<Task>('/v1/tasks/', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  })
 }
 
 export async function updateTask(id: string, data: TaskUpdate): Promise<Task> {
-  // PATCH /v1/tasks/{id}
-  void id
-  void data
-  throw new Error('updateTask() not implemented yet')
+  return apiFetch<Task>(`/v1/tasks/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+  })
 }
 
 export async function deleteTask(id: string): Promise<void> {
-  // DELETE /v1/tasks/{id}
-  void id
-  throw new Error('deleteTask() not implemented yet')
+  return apiFetch<void>(`/v1/tasks/${id}`, {
+    method: 'DELETE',
+  })
 }
 
 export async function getTaskAssistance(id: string): Promise<TaskAssistance> {
-  // POST /v1/tasks/{id}/assist
-  void id
-  throw new Error('getTaskAssistance() not implemented yet')
+  return apiFetch<TaskAssistance>(`/v1/tasks/${id}/assist`, {
+    method: 'POST',
+  })
 }

@@ -33,8 +33,19 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
 
   if (!response.ok) {
     const body = await response.json().catch(() => null)
-    const detail = typeof body?.detail === 'string' ? body.detail : response.statusText
-    throw new ApiError(response.status, detail)
+    let detail = response.statusText
+    if (typeof body?.detail === 'string') {
+      detail = body.detail
+    } else if (Array.isArray(body?.detail)) {
+      detail = body.detail
+        .map((err: { loc?: unknown[]; msg?: string }) => {
+          const field = Array.isArray(err.loc) ? err.loc[err.loc.length - 1] : undefined
+          return field ? `${String(field)}: ${err.msg ?? ''}` : (err.msg ?? '')
+        })
+        .filter(Boolean)
+        .join(' | ')
+    }
+    throw new ApiError(response.status, detail || response.statusText)
   }
 
   if (response.status === 204) return undefined as T

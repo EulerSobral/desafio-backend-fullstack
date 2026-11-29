@@ -1,18 +1,23 @@
-import { tokenStorage } from './client'
+import type { RegisterRequest, TokenResponse, User } from '../types'
+import { apiFetch, tokenStorage } from './client'
 
-/**
- * TODO: call POST /v1/auth/login with apiFetch<TokenResponse>() and save
- * the token with tokenStorage.set(access_token).
- *
- * If your backend uses OAuth2PasswordRequestForm (form data), send:
- *   body: new URLSearchParams({ username: email, password })
- * If it uses a JSON body, send:
- *   body: JSON.stringify({ email, password })
- */
 export async function login(email: string, password: string): Promise<void> {
-  void email
-  void password
-  throw new Error('login() not implemented yet')
+  const response = await apiFetch<TokenResponse>('/v1/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  })
+  tokenStorage.set(response.access_token)
+}
+
+export async function register(data: RegisterRequest): Promise<User> {
+  return apiFetch<User>('/v1/auth/register', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  })
+}
+
+export async function getMe(): Promise<User> {
+  return apiFetch<User>('/v1/auth/me')
 }
 
 export function logout(): void {

@@ -4,6 +4,19 @@
 export type TaskStatus = 'pending' | 'in_progress' | 'completed'
 export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent'
 
+export interface User {
+  id: string
+  email: string
+  full_name: string
+  created_at: string
+}
+
+export interface RegisterRequest {
+  email: string
+  full_name: string
+  password: string
+}
+
 export interface Task {
   id: string
   title: string
@@ -11,6 +24,7 @@ export interface Task {
   status: TaskStatus
   priority: TaskPriority
   department: string
+  user_id?: string
   created_at: string
   updated_at: string
 }
