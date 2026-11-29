@@ -3,34 +3,23 @@ import { sendChatMessage } from '../api/chat'
 import { ApiError } from '../api/client'
 import type { Task } from '../types'
 
-export interface ChatMessage {
+interface ChatPanelProps {
+  onTaskCreated: (task: Task) => void
+  onUnauthorized?: () => void
+}
+
+interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
   createdTask?: Task | null
 }
 
-interface ChatPanelProps {
-  onTaskCreated: (task: Task) => void
-  onUnauthorized?: () => void
-  externalMessages?: ChatMessage[]
-}
-
-export default function ChatPanel({
-  onTaskCreated,
-  onUnauthorized,
-  externalMessages = [],
-}: ChatPanelProps) {
+export default function ChatPanel({ onTaskCreated, onUnauthorized }: ChatPanelProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const historyRef = useRef<HTMLDivElement | null>(null)
-
-  useEffect(() => {
-    if (externalMessages.length > 0) {
-      setMessages((prev) => [...prev, ...externalMessages])
-    }
-  }, [externalMessages])
 
   useEffect(() => {
     if (historyRef.current) {

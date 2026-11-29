@@ -81,6 +81,7 @@ task_assistant = Agent(
     deps_type=AssistantDeps,
     output_type=TaskAssistance,
     instructions=TASK_ASSISTANT_PROMPT,
+    retries=3,
 )
 
 

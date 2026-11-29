@@ -22,6 +22,7 @@ All routes must:
 4. Keep the route thin: business logic goes in app/services/task_service.py.
 """
 
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
@@ -37,8 +38,8 @@ from app.schemas.task import (
     TaskStatus,
     TaskUpdate,
 )
-from app.services.task_assistant_service import assist_task
 from app.services.task_service import (
+    assist_task,
     create_task,
     delete_task,
     get_task,
@@ -49,14 +50,20 @@ from app.services.task_service import (
 router = APIRouter()
 
 
-@router.get("/", response_model=list[TaskResponse], status_code=status.HTTP_200_OK)
+@router.get("", response_model=list[TaskResponse], status_code=status.HTTP_200_OK)
+@router.get(
+    "/",
+    response_model=list[TaskResponse],
+    status_code=status.HTTP_200_OK,
+    include_in_schema=False,
+)
 async def get_tasks(
-    status_filter: TaskStatus | None = Query(default=None, alias="status"),
-    priority: TaskPriority | None = Query(default=None),
-    skip: int = Query(default=0, ge=0),
-    limit: int = Query(default=20, ge=1, le=100),
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    status_filter: Annotated[TaskStatus | None, Query(alias="status")] = None,
+    priority: Annotated[TaskPriority | None, Query()] = None,
+    skip: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ):
     """Lista as tarefas pertencentes ao usuário autenticado."""
     return await list_tasks(
@@ -69,11 +76,17 @@ async def get_tasks(
     )
 
 
-@router.post("/", response_model=TaskResponse, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=TaskResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/",
+    response_model=TaskResponse,
+    status_code=status.HTTP_201_CREATED,
+    include_in_schema=False,
+)
 async def create_new_task(
     payload: TaskCreate,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Cria uma nova tarefa vinculada ao usuário autenticado."""
     return await create_task(db=db, user_id=current_user.id, data=payload)
@@ -82,8 +95,8 @@ async def create_new_task(
 @router.get("/{id}", response_model=TaskResponse, status_code=status.HTTP_200_OK)
 async def get_one_task(
     id: UUID,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Busca uma tarefa específica pelo ID (apenas se pertencer ao usuário logado)."""
     return await get_task(db=db, user_id=current_user.id, task_id=id)
@@ -93,8 +106,8 @@ async def get_one_task(
 async def update_one_task(
     id: UUID,
     payload: TaskUpdate,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Atualiza parcialmente uma tarefa do usuário autenticado."""
     return await update_task(db=db, user_id=current_user.id, task_id=id, data=payload)
@@ -103,8 +116,8 @@ async def update_one_task(
 @router.delete("/{id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_one_task(
     id: UUID,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Remove uma tarefa pertencente ao usuário autenticado."""
     await delete_task(db=db, user_id=current_user.id, task_id=id)
@@ -117,8 +130,9 @@ async def delete_one_task(
 )
 async def assist_one_task(
     id: UUID,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """Avalia uma tarefa do usuário autenticado e retorna um plano de execução estruturado."""
+    """Avalia uma tarefa do usuário e retorna um plano de execução estruturado."""
     return await assist_task(db=db, user_id=current_user.id, task_id=id)
+

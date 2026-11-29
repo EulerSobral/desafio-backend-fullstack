@@ -92,6 +92,34 @@ class TaskAssistance(BaseModel):
             return mapping.get(value.strip().lower(), value.strip().lower())
         return value
 
+    @field_validator("estimated_hours", mode="before")
+    @classmethod
+    def normalize_estimated_hours(cls, value: Any) -> Any:
+        try:
+            num = float(value)
+            return num if num > 0 else 1.0
+        except (TypeError, ValueError):
+            return value
+
+    @field_validator("steps", mode="before")
+    @classmethod
+    def normalize_steps(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            items = [line.strip(" -•\t") for line in value.splitlines() if line.strip()]
+            return items[:7] if items else [value]
+        if isinstance(value, list) and len(value) > 7:
+            return value[:7]
+        return value
+
+    @field_validator("risks", "clarifying_questions", mode="before")
+    @classmethod
+    def normalize_string_lists(cls, value: Any) -> Any:
+        if value is None:
+            return []
+        if isinstance(value, str):
+            return [line.strip(" -•\t") for line in value.splitlines() if line.strip()]
+        return value
+
     @field_validator("suggested_priority", mode="before")
     @classmethod
     def normalize_priority(cls, value: Any) -> Any:
