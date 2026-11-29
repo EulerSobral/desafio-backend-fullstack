@@ -53,8 +53,7 @@ async def assist_task(
     except Exception as exc:
         duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
         logger.exception(
-            "task_assistant_failed: %s",
-            exc,
+            "task_assistant_failed",
             extra={
                 "task_id": str(task_id),
                 "user_id": str(user_id),
