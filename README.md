@@ -155,31 +155,40 @@ Responda com suas palavras, de forma curta e direta. Não existe resposta única
 
 Qual a diferença entre declarar uma rota com `async def` e com `def` no FastAPI? Em que situação usar `async def` pode **piorar** a performance?
 
-**Resposta:** _TODO_
+**Resposta:** rotas com `async def` rodam diretamente no event loop assíncrono da thread principal, enquanto as rotas `def` são enviadas do FastAPI para um pool de threads, evitando assim travar o event loop 
+Usar `async def` piora a performance e é ruim para lidar com concorrência principalmente quando se escreve código bloqueante dentro do método `async def` sem usar `await` em  Entradas e Saídas assíncronas
 
 ### 2. Fluxo do agente
 
 Descreva, passo a passo, o que acontece desde o momento em que o usuário envia a mensagem no chat até a tarefa ser salva no banco. Onde entra a validação do Pydantic nesse fluxo?
 
-**Resposta:** _TODO_
+**Resposta:** Quando o usuário envia a mensagem ao chat, o FastAPI autencia se o usuário via JWT(`get_current_user`) e valida o corpo da requsição com o schema do Pydantic `ChatReques`. Em seguida, a api do chat chama o agente injetando a sessão do banco e o user_id do usuário autenticado. Após esse processo, o agente (por meio da LLM)  faz a análise da mensagem, se a mensagem pede para o agente (com a LLM) criar uma task, ele vai utilizar a ferramenta `create_task_tool` para preencher os valores da tarefa pedida e envia esses dados ao serviço `create_task` que foi criado em `task_service`.
+
+A validação do Pydantic entra em três pontos principais desse fluxo:
+
+Na entrada/saída da API: validando o payload recebido (`ChatRequest`) e serializando o retorno (`ChatResponse` e `TaskResponse`).
+Na chamada da tool pelo PydanticAI: validando a tipagem dos argumentos extraídos pela LLM (como o enum `TaskPriority`) antes mesmo de executar a função Python, caso a LLM envie um valor inválido, o PydanticAI pede para ela tentar novamente.
+Na regra de negócio (`TaskCreate`): dentro de create_task_tool, os dados passam pelo schema `TaskCreate` (garantindo restrições como tamanho mínimo/máximo do título) antes de serem enviados ao serviço `create_task`, que persiste a tarefa no PostgreSQL vinculada ao `ctx.deps.user_id`.
 
 ### 3. Contexto do assistente
 
 Quais informações você enviou à LLM no assistente de tarefas e o que decidiu deixar de fora? Como essa escolha afeta a qualidade da resposta, o custo (tokens) e a privacidade do usuário?
 
-**Resposta:** _TODO_
+**Resposta:** No assistente de tarefas foi enviado apenas as informações importantes para analisar a tarefa: title, description (ou a indicação explícita de que não foi informada, para que o modelo faça perguntas em vez de alucinar), priority, status e department. Como contexto para o agente utilizar, enviamos no máximo 5 tarefas abertas criadas pelo usuário ou de um mesmo departamento no qual ele trabalha, contendo apenas title, priority e status. 
+Não colocamos dados sensíveis do usuário e nem metadados, como também, não colocamos tasks de usuários que não fazem parte do departamento da pessoa que fez a requisição ao chat e tarefas já concluídas. 
+A LLM recebe o contexto específico de uma tarefa já criado pelo usuário ou de um departamento que ele trabalha, isso faz com que a LLM consiga gerar uma resposta que seja satisfatória para o usuário que fez a requisição. O limite de 5 tarefas como contexto mantém um baixo consumo de tokens. Não inserir os dados sensíveis do usuário na LLM evita que ela vaze algum dado sensível dele e o filtro do user_id faz com que a LLM não acesse informações sensíveis de outros usuários
 
 ### 4. Segurança com IA
 
 Por que o `user_id` usado pela tool deve vir do contexto da requisição (`ctx.deps`) e não de um parâmetro preenchido pela LLM? O que poderia dar errado no segundo caso?
 
-**Resposta:** _TODO_
+**Resposta:** porque a LLM pode alucinar e colocar um `user_id` de outro usuário no corpo da requisição ou inventar um `user_id` parecido com o do usuário. Por isso, faz-se importante passar esse valor por meio do contesto da requisição
 
 ### 5. Próximos passos
 
 Se você tivesse mais uma semana, o que melhoraria ou adicionaria no projeto? Por quê?
 
-**Resposta:** _TODO_
+**Resposta:** Mudaria a página do front-end, colocaria um visual melhor e também colocaria a opção do usuário criar a sua conta e mudar suas credenciais. Incluiria uma arquitetura de sistemas multiagentes, para dividir o processo de criação e modificação de tarefas para agentes especialistas naquela área, como, por exemplo, um agente especialista no departamento de TI e outro especialista em Marketing, esse processo faria com que a resposta da Inteligência Artificial seja mais assertiva para o usuário. Colocaria GuardRails (evita que o agente de IA sofra com ataques de prompt injection ou vaze informações sensíveis) no agente, esse processo garante uma maior segurança à IA que foi implementada no sistema. Colocaria um campo para o usuário colocar um documento ou arquivo e pedir para a IA gerar uma tarefa própria para o conteúdo desse arquivo, essa opção faria com que o usuário tivesse um experiência melhor com o sistema e gerasse tarefas mais assertivas para suas demandas.
 
 ## Como Executar
 
@@ -281,15 +290,15 @@ seed/                        # TODO: dados iniciais
 
 ### Checklist
 
-- [ ] Autenticação JWT (register, login, me)
-- [ ] CRUD de tarefas com isolamento por usuário
-- [ ] Migration Alembic
-- [ ] Agente PydanticAI com a tool `create_task`
-- [ ] Assistente de tarefas com saída estruturada e contexto explicado no README
-- [ ] Frontend: login, lista, criação, ações, chat e ajuda da IA
-- [ ] Testes automatizados (incluindo chat e assistente com `TestModel`)
+- [x] Autenticação JWT (register, login, me)
+- [x] CRUD de tarefas com isolamento por usuário
+- [x] Migration Alembic
+- [x] Agente PydanticAI com a tool `create_task`
+- [x] Assistente de tarefas com saída estruturada e contexto explicado no README
+- [x] Frontend: login, lista, criação, ações, chat e ajuda da IA
+- [x] Testes automatizados (incluindo chat e assistente com `TestModel`)
 - [ ] Logs estruturados
 - [ ] Seed com credenciais documentadas
-- [ ] Questionário respondido
+- [x] Questionário respondido
 
 Boa sorte! 🚀
