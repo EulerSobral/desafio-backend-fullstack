@@ -48,6 +48,7 @@ button:disabled { opacity: 0.6; cursor: not-allowed; }
 .priority-urgent { background: #ffebe9; color: #cf222e; }
 
 .chat-history { max-height: 280px; overflow-y: auto; padding: 0.5rem; border: 1px solid #e5e7eb; border-radius: 6px; background: #f9fafb; }
-.chat-bubble { padding: 0.5rem 0.75rem; border-radius: 6px; font-size: 0.92rem; }
+.chat-bubble { padding: 0.5rem 0.75rem; border-radius: 6px; font-size: 0.92rem; display: flex; flex-direction: column; gap: 0.35rem; }
 .chat-user { background: #ddf4ff; color: #0969da; align-self: flex-end; }
 .chat-assistant { background: #eaeef2; color: #1f2328; align-self: flex-start; }
+.chat-created-task { font-size: 0.82rem; padding: 0.25rem 0.5rem; border-radius: 4px; background: #dafbe1; color: #1a7f37; }

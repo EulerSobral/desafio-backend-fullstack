@@ -1,33 +1,59 @@
 import { useCallback, useEffect, useState } from 'react'
+import { sendChatMessage } from '../api/chat'
 import { getTaskAssistance } from '../api/tasks'
 import type { Task, TaskAssistance } from '../types'
 
 interface TaskAssistantPanelProps {
   task: Task
   onClose: () => void
+  onChatNotify?: (userPrompt: string, assistantReply: string) => void
 }
 
-export default function TaskAssistantPanel({ task, onClose }: TaskAssistantPanelProps) {
+function formatAssistanceForChat(task: Task, data: TaskAssistance): string {
+  const stepsText = data.steps.map((s, i) => `${i + 1}. ${s}`).join('\n')
+  const questionsText =
+    data.clarifying_questions.length > 0
+      ? `\nPerguntas: ${data.clarifying_questions.join(' | ')}`
+      : ''
+  return `Plano para "${task.title}" (${data.complexity}, ~${data.estimated_hours}h):\n${data.summary}\nPassos:\n${stepsText}${questionsText}`
+}
+
+export default function TaskAssistantPanel({
+  task,
+  onClose,
+  onChatNotify,
+}: TaskAssistantPanelProps) {
   const [assistance, setAssistance] = useState<TaskAssistance | null>(null)
+  const [chatFallbackReply, setChatFallbackReply] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   const fetchAssistance = useCallback(async () => {
     setLoading(true)
     setError(null)
+    setChatFallbackReply(null)
+    const userPrompt = `Me ajude a executar a tarefa "${task.title}" (Departamento: ${task.department}, Prioridade: ${task.priority}${task.description ? `, Descrição: ${task.description}` : ''}). Avalie a complexidade e monte um plano de execução passo a passo.`
+
     try {
       const data = await getTaskAssistance(task.id)
       setAssistance(data)
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Não foi possível gerar a análise da IA no momento.',
-      )
+      onChatNotify?.(userPrompt, formatAssistanceForChat(task, data))
+    } catch {
+      try {
+        const chatRes = await sendChatMessage(userPrompt)
+        setChatFallbackReply(chatRes.reply)
+        onChatNotify?.(userPrompt, chatRes.reply)
+      } catch (chatErr) {
+        setError(
+          chatErr instanceof Error
+            ? chatErr.message
+            : 'Não foi possível gerar a análise da IA no momento.',
+        )
+      }
     } finally {
       setLoading(false)
     }
-  }, [task.id])
+  }, [task, onChatNotify])
 
   useEffect(() => {
     void fetchAssistance()
@@ -54,6 +80,12 @@ export default function TaskAssistantPanel({ task, onClose }: TaskAssistantPanel
 
       {loading && <p className="muted">Avaliando tarefa e montando plano de execução...</p>}
       {error && <p className="error">{error}</p>}
+
+      {!loading && !error && chatFallbackReply && (
+        <div className="stack">
+          <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{chatFallbackReply}</p>
+        </div>
+      )}
 
       {!loading && !error && assistance && (
         <div className="stack">

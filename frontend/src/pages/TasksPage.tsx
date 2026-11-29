@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { getMe } from '../api/auth'
 import { ApiError } from '../api/client'
 import { listTasks } from '../api/tasks'
-import ChatPanel from '../components/ChatPanel'
+import ChatPanel, { type ChatMessage } from '../components/ChatPanel'
 import TaskAssistantPanel from '../components/TaskAssistantPanel'
 import TaskForm from '../components/TaskForm'
 import TaskList from '../components/TaskList'
@@ -20,6 +20,14 @@ export default function TasksPage({ onLogout }: TasksPageProps) {
   const [statusFilter, setStatusFilter] = useState<TaskStatus | ''>('')
   const [priorityFilter, setPriorityFilter] = useState<TaskPriority | ''>('')
   const [assistedTask, setAssistedTask] = useState<Task | null>(null)
+  const [externalChatMessages, setExternalChatMessages] = useState<ChatMessage[]>([])
+
+  const handleChatNotify = useCallback((userPrompt: string, assistantReply: string) => {
+    setExternalChatMessages([
+      { role: 'user', content: userPrompt },
+      { role: 'assistant', content: assistantReply },
+    ])
+  }, [])
 
   const handleApiError = useCallback(
     (err: unknown, fallbackMessage: string) => {
@@ -91,13 +99,25 @@ export default function TasksPage({ onLogout }: TasksPageProps) {
           />
         </section>
 
-        <ChatPanel onTaskCreated={() => void fetchTasks()} />
+        <ChatPanel
+          onTaskCreated={(createdTask) => {
+            setTasks((prev) =>
+              prev.some((t) => t.id === createdTask.id)
+                ? prev
+                : [createdTask, ...prev],
+            )
+            void fetchTasks()
+          }}
+          onUnauthorized={onLogout}
+          externalMessages={externalChatMessages}
+        />
       </div>
 
       {assistedTask && (
         <TaskAssistantPanel
           task={assistedTask}
           onClose={() => setAssistedTask(null)}
+          onChatNotify={handleChatNotify}
         />
       )}
     </main>

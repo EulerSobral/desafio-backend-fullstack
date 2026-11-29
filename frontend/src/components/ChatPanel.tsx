@@ -1,26 +1,46 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { sendChatMessage } from '../api/chat'
+import { ApiError } from '../api/client'
 import type { Task } from '../types'
+
+export interface ChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+  createdTask?: Task | null
+}
 
 interface ChatPanelProps {
   onTaskCreated: (task: Task) => void
+  onUnauthorized?: () => void
+  externalMessages?: ChatMessage[]
 }
 
-interface ChatMessage {
-  role: 'user' | 'assistant'
-  content: string
-}
-
-export default function ChatPanel({ onTaskCreated }: ChatPanelProps) {
+export default function ChatPanel({
+  onTaskCreated,
+  onUnauthorized,
+  externalMessages = [],
+}: ChatPanelProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const historyRef = useRef<HTMLDivElement | null>(null)
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const text = input.trim()
-    if (!text) return
+  useEffect(() => {
+    if (externalMessages.length > 0) {
+      setMessages((prev) => [...prev, ...externalMessages])
+    }
+  }, [externalMessages])
+
+  useEffect(() => {
+    if (historyRef.current) {
+      historyRef.current.scrollTop = historyRef.current.scrollHeight
+    }
+  }, [messages, loading])
+
+  async function submitMessage(rawText: string) {
+    const text = rawText.trim()
+    if (!text || loading) return
 
     setInput('')
     setError(null)
@@ -29,11 +49,22 @@ export default function ChatPanel({ onTaskCreated }: ChatPanelProps) {
 
     try {
       const response = await sendChatMessage(text)
-      setMessages((prev) => [...prev, { role: 'assistant', content: response.reply }])
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: 'assistant',
+          content: response.reply,
+          createdTask: response.created_task,
+        },
+      ])
       if (response.created_task) {
         onTaskCreated(response.created_task)
       }
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401 && onUnauthorized) {
+        onUnauthorized()
+        return
+      }
       setError(
         err instanceof Error
           ? err.message
@@ -41,6 +72,18 @@ export default function ChatPanel({ onTaskCreated }: ChatPanelProps) {
       )
     } finally {
       setLoading(false)
+    }
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    await submitMessage(input)
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault()
+      void submitMessage(input)
     }
   }
 
@@ -52,13 +95,21 @@ export default function ChatPanel({ onTaskCreated }: ChatPanelProps) {
         departamento Comercial”
       </p>
 
-      <div className="chat-history stack">
+      <div ref={historyRef} className="chat-history stack">
         {messages.length === 0 ? (
           <p className="muted">Nenhuma mensagem enviada ainda.</p>
         ) : (
           messages.map((msg, idx) => (
             <div key={idx} className={`chat-bubble chat-${msg.role}`}>
-              <strong>{msg.role === 'user' ? 'Você' : 'IA'}:</strong> {msg.content}
+              <div>
+                <strong>{msg.role === 'user' ? 'Você' : 'IA'}:</strong> {msg.content}
+              </div>
+              {msg.createdTask && (
+                <div className="chat-created-task">
+                  Tarefa criada: <strong>{msg.createdTask.title}</strong> (
+                  {msg.createdTask.department} · {msg.createdTask.priority})
+                </div>
+              )}
             </div>
           ))
         )}
@@ -70,9 +121,11 @@ export default function ChatPanel({ onTaskCreated }: ChatPanelProps) {
       <form onSubmit={handleSubmit} className="stack">
         <textarea
           rows={3}
-          placeholder="Digite um comando para o assistente..."
+          maxLength={2000}
+          placeholder="Digite um comando para o assistente... (Enter para enviar)"
           value={input}
           onChange={(e) => setInput(e.target.value)}
+          onKeyDown={handleKeyDown}
           disabled={loading}
           required
         />
