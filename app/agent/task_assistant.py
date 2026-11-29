@@ -81,7 +81,8 @@ task_assistant = Agent(
     deps_type=AssistantDeps,
     output_type=TaskAssistance,
     instructions=TASK_ASSISTANT_PROMPT,
-    retries=3,
+    model_settings={"max_tokens": 450, "temperature": 0.2},
+    retries=2,
 )
 
 

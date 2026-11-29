@@ -9,10 +9,13 @@ import time
 from uuid import UUID
 
 from fastapi import HTTPException, status
+from pydantic_ai import NativeOutput
+from pydantic_ai.models.test import TestModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.task_assistant import AssistantDeps, task_assistant
+from app.config import settings
 from app.models.task import StatusEnum, Task
 from app.schemas.assistance import TaskAssistance
 from app.schemas.task import TaskCreate, TaskPriority, TaskStatus, TaskUpdate
@@ -179,9 +182,14 @@ async def assist_task(
     start_time = time.perf_counter()
 
     try:
+        use_native_json = (
+            settings.LLM_MODEL != "test"
+            and not isinstance(task_assistant.model, TestModel)
+        )
         agent_result = await task_assistant.run(
-            "Evaluate this task and help me execute it.",
+            "Analise esta atividade de trabalho e gere o plano de organização em JSON.",
             deps=deps,
+            output_type=NativeOutput(TaskAssistance) if use_native_json else TaskAssistance,
         )
     except Exception as exc:
         duration_ms = round((time.perf_counter() - start_time) * 1000, 2)

@@ -50,8 +50,12 @@ export async function deleteTask(id: string): Promise<void> {
   })
 }
 
-export async function getTaskAssistance(id: string): Promise<TaskAssistance> {
+export async function getTaskAssistance(
+  id: string,
+  signal?: AbortSignal,
+): Promise<TaskAssistance> {
   return apiFetch<TaskAssistance>(`/v1/tasks/${id}/assist`, {
     method: 'POST',
+    signal,
   })
 }

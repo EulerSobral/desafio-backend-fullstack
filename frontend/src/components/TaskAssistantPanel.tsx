@@ -31,31 +31,42 @@ export default function TaskAssistantPanel({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const fetchAssistance = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    setAssistance(null)
+  const fetchAssistance = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true)
+      setError(null)
+      setAssistance(null)
 
-    try {
-      const data = await getTaskAssistance(task.id)
-      setAssistance(data)
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401 && onUnauthorized) {
-        onUnauthorized()
-        return
+      try {
+        const data = await getTaskAssistance(task.id, signal)
+        if (signal?.aborted) return
+        setAssistance(data)
+      } catch (err) {
+        if (signal?.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+          return
+        }
+        if (err instanceof ApiError && err.status === 401 && onUnauthorized) {
+          onUnauthorized()
+          return
+        }
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Não foi possível gerar o plano de execução da IA no momento.',
+        )
+      } finally {
+        if (!signal?.aborted) {
+          setLoading(false)
+        }
       }
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Não foi possível gerar o plano de execução da IA no momento.',
-      )
-    } finally {
-      setLoading(false)
-    }
-  }, [task.id, onUnauthorized])
+    },
+    [task.id, onUnauthorized],
+  )
 
   useEffect(() => {
-    void fetchAssistance()
+    const controller = new AbortController()
+    void fetchAssistance(controller.signal)
+    return () => controller.abort()
   }, [fetchAssistance])
 
   return (
