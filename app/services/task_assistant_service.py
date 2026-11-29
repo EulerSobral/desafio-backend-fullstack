@@ -2,23 +2,80 @@
 Task Assistant Service
 =======================
 Builds the context and runs the task assistant agent.
-
-You should implement here:
-- assist_task(db, user_id, task_id) -> TaskAssistance
-    1. Load the task with task_service.get_task(db, user_id, task_id)
-       (raises "not found" if it doesn't exist or belongs to another user)
-    2. Load a small list of related open tasks of the SAME user
-       (e.g. same department, not completed, max 5)
-    3. Run `task_assistant` with AssistantDeps(task=..., related_tasks=...)
-    4. Return result.output
-    5. Log the call (task_id, duration, success/failure) — never log the
-       full prompt with user data at INFO level
-
-Error handling: if the LLM provider fails or the output can't be validated
-after retries, raise an application error that the route converts into a
-controlled HTTP error (e.g. 503).
-
-(Optional/diferencial) Cache the result so the same task is not sent to
-the LLM again until it changes (e.g. store it in a JSON column together
-with the task's updated_at, or use Redis).
 """
+
+import logging
+import time
+from uuid import UUID
+
+from fastapi import HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.agent.task_assistant import AssistantDeps, task_assistant
+from app.models.task import StatusEnum, Task
+from app.schemas.assistance import TaskAssistance
+from app.services.task_service import get_task
+
+logger = logging.getLogger(__name__)
+
+
+async def assist_task(
+    db: AsyncSession,
+    user_id: UUID,
+    task_id: UUID,
+) -> TaskAssistance:
+    """Carrega a tarefa do usuário, monta o contexto complementar e executa o task_assistant."""
+    task = await get_task(db=db, user_id=user_id, task_id=task_id)
+
+    stmt = (
+        select(Task)
+        .where(
+            Task.user_id == user_id,
+            Task.department == task.department,
+            Task.status != StatusEnum.COMPLETED,
+            Task.id != task.id,
+        )
+        .order_by(Task.created_at.desc())
+        .limit(5)
+    )
+    result = await db.execute(stmt)
+    related_tasks = list(result.scalars().all())
+
+    deps = AssistantDeps(task=task, related_tasks=related_tasks)
+    start_time = time.perf_counter()
+
+    try:
+        agent_result = await task_assistant.run(
+            "Evaluate this task and help me execute it.",
+            deps=deps,
+        )
+    except Exception as exc:
+        duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
+        logger.exception(
+            "task_assistant_failed: %s",
+            exc,
+            extra={
+                "task_id": str(task_id),
+                "user_id": str(user_id),
+                "duration_ms": duration_ms,
+                "success": False,
+                "error": str(exc),
+            },
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Serviço de IA indisponível no momento. Tente novamente mais tarde.",
+        ) from exc
+
+    duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
+    logger.info(
+        "task_assistant_completed",
+        extra={
+            "task_id": str(task_id),
+            "user_id": str(user_id),
+            "duration_ms": duration_ms,
+            "success": True,
+        },
+    )
+    return agent_result.output

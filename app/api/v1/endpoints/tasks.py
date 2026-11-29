@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_db
 from app.models.user import User
+from app.schemas.assistance import TaskAssistance
 from app.schemas.task import (
     TaskCreate,
     TaskPriority,
@@ -36,6 +37,7 @@ from app.schemas.task import (
     TaskStatus,
     TaskUpdate,
 )
+from app.services.task_assistant_service import assist_task
 from app.services.task_service import (
     create_task,
     delete_task,
@@ -106,3 +108,17 @@ async def delete_one_task(
 ):
     """Remove uma tarefa pertencente ao usuário autenticado."""
     await delete_task(db=db, user_id=current_user.id, task_id=id)
+
+
+@router.post(
+    "/{id}/assist",
+    response_model=TaskAssistance,
+    status_code=status.HTTP_200_OK,
+)
+async def assist_one_task(
+    id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Avalia uma tarefa do usuário autenticado e retorna um plano de execução estruturado."""
+    return await assist_task(db=db, user_id=current_user.id, task_id=id)
