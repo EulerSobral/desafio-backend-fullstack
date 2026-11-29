@@ -57,3 +57,63 @@ Docs:
 - https://ai.pydantic.dev/agents/#instructions
 - https://ai.pydantic.dev/dependencies/
 """
+
+from dataclasses import dataclass, field
+
+from pydantic_ai import Agent, RunContext
+
+from app.agent.prompts import TASK_ASSISTANT_PROMPT
+from app.config import settings
+from app.models.task import Task
+from app.schemas.assistance import TaskAssistance
+
+
+@dataclass
+class AssistantDeps:
+    """Dependecia do contexto que será ingetado no agente das Tasks"""
+
+    task: Task
+    related_tasks: list[Task] = field(default_factory=list)
+
+
+task_assistant = Agent(
+    settings.LLM_MODEL,
+    deps_type=AssistantDeps,
+    output_type=TaskAssistance,
+    instructions=TASK_ASSISTANT_PROMPT,
+)
+
+
+@task_assistant.instructions
+def task_context(ctx: RunContext[AssistantDeps]) -> str:
+    """ Constrioi instruções dinâmicas contendo apenas o contexto relevante das tasks."""
+    task = ctx.deps.task
+    description = (
+        task.description.strip()
+        if task.description and task.description.strip()
+        else "not provided (ask clarifying questions instead of inventing details)"
+    )
+
+    lines = [
+        "=== Target Task to Analyze ===",
+        f"Title: {task.title}",
+        f"Description: {description}",
+        f"Current Priority: {task.priority.value}",
+        f"Current Status: {task.status.value}",
+        f"Department: {task.department}",
+    ]
+
+    if ctx.deps.related_tasks:
+        lines.append(
+            "\n=== Related Open Tasks (Same User & Department, max 5) ==="
+        )
+        for related in ctx.deps.related_tasks[:5]:
+            lines.append(
+                f"- {related.title} "
+                f"(priority: {related.priority.value}, status: {related.status.value})"
+            )
+    else:
+        lines.append("\n=== Related Open Tasks ===\nNone.")
+
+    return "\n".join(lines)
+
